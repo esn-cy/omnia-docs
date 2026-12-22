@@ -42,7 +42,7 @@ on:
         description: "Ref of esn-cy/omnia-docs to use for shared scripts and templates"
         required: false
         type: string
-        default: "main"
+        default: "master"
       generate_hub:
         description: "Auto-generate an index.md hub listing all GitHub Pages repos in the org (for the root docs site)"
         required: false

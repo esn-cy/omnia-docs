@@ -92,7 +92,7 @@ def discover_projects(
                 continue
 
             full_name = repo.get("full_name", f"{org}/{name}")
-            default_branch = repo.get("default_branch", "main")
+            default_branch = repo.get("default_branch", "master")
             meta = _fetch_zensical_meta(full_name, default_branch, token)
             if not meta:
                 continue

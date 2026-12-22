@@ -55,7 +55,7 @@ name: Deploy Documentation
 
 on:
   push:
-    branches: [ main ]
+    branches: [ master ]
   gollum:
   workflow_dispatch:
 
@@ -66,7 +66,7 @@ permissions:
 
 jobs:
   deploy:
-    uses: esn-cy/omnia-docs/.github/workflows/docs-deploy.yml@main
+    uses: esn-cy/omnia-docs/.github/workflows/docs-deploy.yml@master
     with:
       api_engine: dokka
       runner: macos-latest
@@ -77,7 +77,7 @@ jobs:
 ```yaml
 jobs:
   deploy:
-    uses: esn-cy/omnia-docs/.github/workflows/docs-deploy.yml@main
+    uses: esn-cy/omnia-docs/.github/workflows/docs-deploy.yml@master
     with:
       api_engine: phpdoc
 ```
@@ -90,14 +90,14 @@ landing page at `docs.esncy.org`:
 ```yaml
 on:
   push:
-    branches: [ main ]
+    branches: [ master ]
   schedule:
     - cron: "0 4 * * *"
   workflow_dispatch:
 
 jobs:
   deploy:
-    uses: esn-cy/omnia-docs/.github/workflows/docs-deploy.yml@main
+    uses: esn-cy/omnia-docs/.github/workflows/docs-deploy.yml@master
     with:
       generate_hub: true
       hub_domain: docs.esncy.org
@@ -114,7 +114,7 @@ jobs:
 | `java_version`   | `11`                            | JDK version when `api_engine` is `dokka`.                                                 |
 | `php_version`    | `8.3`                           | PHP version when `api_engine` is `phpdoc`.                                                |
 | `python_version` | `3.13`                          | Python version for Zensical.                                                              |
-| `pipeline_ref`   | `main`                          | Git ref of `esn-cy/omnia-docs` to use for shared scripts and templates.                   |
+| `pipeline_ref`   | `master`                          | Git ref of `esn-cy/omnia-docs` to use for shared scripts and templates.                   |
 | `generate_hub`   | `false`                         | Generate the root org documentation hub index page.                                       |
 | `hub_org`        | `""`                            | GitHub organization to scan when `generate_hub` is `true` (defaults to repository owner). |
 | `hub_domain`     | `docs.esncy.org`                | Root docs domain used for fallback project URLs when `generate_hub` is `true`.            |
