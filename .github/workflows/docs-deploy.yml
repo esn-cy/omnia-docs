@@ -153,7 +153,12 @@ jobs:
 
       - name: Generate Dokka API reference
         if: inputs.api_engine == 'dokka'
-        run: ./gradlew ${{ inputs.dokka_task }}
+        timeout-minutes: 30
+        run: >-
+          ./gradlew ${{ inputs.dokka_task }}
+          --max-workers=1
+          -Dorg.gradle.jvmargs="-Xmx2048m -Dfile.encoding=UTF-8"
+          -Dkotlin.daemon.jvmargs="-Xmx2048m"
 
       - name: Upload GitHub Pages artifact
         uses: actions/upload-pages-artifact@v5
