@@ -111,7 +111,7 @@ jobs:
 | `runner`         | `ubuntu-latest`                 | GitHub Actions runner (use `macos-latest` for KMP repos with iOS SwiftPM dependencies).   |
 | `docs_dir`       | `docs`                          | Directory containing `zensical.toml` (and `phpdoc.dist.xml` for PHP).                     |
 | `dokka_task`     | `:dokkaGeneratePublicationHtml` | Gradle Dokka HTML task when `api_engine` is `dokka`.                                      |
-| `java_version`   | `11`                            | JDK version when `api_engine` is `dokka`.                                                 |
+| `java_version`   | `21`                            | JDK version when `api_engine` is `dokka`.                                                 |
 | `php_version`    | `8.3`                           | PHP version when `api_engine` is `phpdoc`.                                                |
 | `python_version` | `3.13`                          | Python version for Zensical.                                                              |
 | `pipeline_ref`   | `master`                          | Git ref of `esn-cy/omnia-docs` to use for shared scripts and templates.                   |

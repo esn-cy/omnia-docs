@@ -168,14 +168,14 @@ def render_hub_markdown(title: str, intro: str, projects: list[dict[str, str]]) 
             lines.append(f"    {project['description']}")
             lines.append("")
         lines.append(
-            '    <div class="omnia-hub-actions">'
+            '    <span class="omnia-hub-actions">'
             f'<a class="md-button md-button--primary omnia-hub-btn" href="{project["docs_url"]}">'
             '<span class="material-symbols-outlined" aria-hidden="true">menu_book</span>'
             "<span>Open Documentation</span></a>"
             f'<a class="md-button omnia-hub-btn" href="{project["repo_url"]}" target="_blank" rel="noopener noreferrer">'
             '<span class="material-symbols-outlined" aria-hidden="true">code</span>'
             "<span>GitHub</span></a>"
-            "</div>"
+            "</span>"
         )
         lines.append("")
     lines.append("</div>")

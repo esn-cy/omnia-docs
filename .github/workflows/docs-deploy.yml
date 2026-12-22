@@ -27,7 +27,7 @@ on:
         description: "JDK version when api_engine is dokka"
         required: false
         type: string
-        default: "11"
+        default: "21"
       php_version:
         description: "PHP version when api_engine is phpdoc"
         required: false
