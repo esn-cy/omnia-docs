@@ -69,13 +69,53 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  build-dokka:
+    if: inputs.api_engine == 'dokka'
+    runs-on: ${{ inputs.runner }}
+    steps:
+      - name: Checkout caller repository
+        uses: actions/checkout@v7
+
+      - name: Set up Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: ${{ inputs.java_version }}
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Cache SwiftPM downloads
+        if: startsWith(inputs.runner, 'macos')
+        uses: actions/cache@v6
+        with:
+          path: ~/Library/Caches/org.swift.swiftpm
+          key: swiftpm-${{ runner.os }}-${{ hashFiles('**/libs.versions.toml', '**/build.gradle.kts') }}
+          restore-keys: |
+            swiftpm-${{ runner.os }}-
+
+      - name: Generate Dokka API reference
+        timeout-minutes: 25
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: ./gradlew ${{ inputs.dokka_task }} --console=plain
+
+      - name: Upload Dokka API artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: dokka-api
+          path: ${{ inputs.docs_dir }}/site/api
+          retention-days: 1
+
   deploy:
+    needs: [build-dokka]
+    if: ${{ !failure() && !cancelled() }}
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
-    runs-on: ${{ inputs.runner }}
+    runs-on: ubuntu-latest
     steps:
-      - uses: actions/configure-pages@v5
+      - uses: actions/configure-pages@v6
 
       - name: Checkout caller repository
         uses: actions/checkout@v7
@@ -140,36 +180,12 @@ jobs:
           curl -sSL https://phpdoc.org/phpDocumentor.phar -o phpdoc.phar
           php phpdoc.phar
 
-      - name: Set up Java
+      - name: Download Dokka API artifact
         if: inputs.api_engine == 'dokka'
-        uses: actions/setup-java@v4
+        uses: actions/download-artifact@v8
         with:
-          distribution: temurin
-          java-version: ${{ inputs.java_version }}
-
-      - name: Set up Gradle
-        if: inputs.api_engine == 'dokka'
-        uses: gradle/actions/setup-gradle@v4
-
-      - name: Cache SwiftPM downloads
-        if: inputs.api_engine == 'dokka' && startsWith(inputs.runner, 'macos')
-        uses: actions/cache@v6
-        with:
-          path: ~/Library/Caches/org.swift.swiftpm
-          key: swiftpm-${{ runner.os }}-${{ hashFiles('**/libs.versions.toml', '**/build.gradle.kts') }}
-          restore-keys: |
-            swiftpm-${{ runner.os }}-
-
-      - name: Generate Dokka API reference
-        if: inputs.api_engine == 'dokka'
-        timeout-minutes: 25
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: >-
-          ./gradlew ${{ inputs.dokka_task }}
-          --console=plain
-          -Dorg.gradle.jvmargs="-Xmx2048m -Dfile.encoding=UTF-8"
-          -Dkotlin.daemon.jvmargs="-Xmx2048m"
+          name: dokka-api
+          path: ${{ inputs.docs_dir }}/site/api
 
       - name: Upload GitHub Pages artifact
         uses: actions/upload-pages-artifact@v5
