@@ -1,0 +1,165 @@
+name: Reusable Documentation Deploy
+
+on:
+  workflow_call:
+    inputs:
+      api_engine:
+        description: "API reference generator: none, phpdoc, or dokka"
+        required: false
+        type: string
+        default: "none"
+      runner:
+        description: "GitHub Actions runner (use macos-latest for KMP repos with iOS SwiftPM deps)"
+        required: false
+        type: string
+        default: "ubuntu-latest"
+      docs_dir:
+        description: "Directory containing zensical.toml (and phpdoc.dist.xml for PHP)"
+        required: false
+        type: string
+        default: "docs"
+      dokka_task:
+        description: "Gradle Dokka HTML task when api_engine is dokka"
+        required: false
+        type: string
+        default: ":dokkaGeneratePublicationHtml"
+      java_version:
+        description: "JDK version when api_engine is dokka"
+        required: false
+        type: string
+        default: "11"
+      php_version:
+        description: "PHP version when api_engine is phpdoc"
+        required: false
+        type: string
+        default: "8.3"
+      python_version:
+        description: "Python version for Zensical"
+        required: false
+        type: string
+        default: "3.13"
+      pipeline_ref:
+        description: "Ref of esn-cy/omnia-docs to use for shared scripts and templates"
+        required: false
+        type: string
+        default: "main"
+      generate_hub:
+        description: "Auto-generate an index.md hub listing all GitHub Pages repos in the org (for the root docs site)"
+        required: false
+        type: boolean
+        default: false
+      hub_org:
+        description: "GitHub organization to scan when generate_hub is true (defaults to repository owner)"
+        required: false
+        type: string
+        default: ""
+      hub_domain:
+        description: "Root docs domain used for fallback project URLs when generate_hub is true (e.g. docs.esncy.org)"
+        required: false
+        type: string
+        default: "docs.esncy.org"
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ${{ inputs.runner }}
+    steps:
+      - uses: actions/configure-pages@v5
+
+      - name: Checkout caller repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Checkout omnia-docs pipeline
+        uses: actions/checkout@v7
+        with:
+          repository: esn-cy/omnia-docs
+          ref: ${{ inputs.pipeline_ref }}
+          path: .omnia-docs
+
+      - name: Clone GitHub Wiki
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git clone --depth 1 "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.wiki.git" "${{ inputs.docs_dir }}/.wiki" || true
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ inputs.python_version }}
+
+      - name: Install Zensical
+        run: pip install zensical
+
+      - name: Prepare Wiki docs and build Zensical site
+        working-directory: ${{ inputs.docs_dir }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ "${{ inputs.generate_hub }}" = "true" ]; then
+            HUB_ORG="${{ inputs.hub_org }}"
+            if [ -z "$HUB_ORG" ]; then
+              HUB_ORG="${{ github.repository_owner }}"
+            fi
+            python "${{ github.workspace }}/.omnia-docs/scripts/generate_hub.py" \
+              --org "$HUB_ORG" \
+              --root-domain "${{ inputs.hub_domain }}" \
+              --output ".wiki/Home.md"
+          fi
+          python "${{ github.workspace }}/.omnia-docs/scripts/prepare_wiki.py" \
+            --repo-root "${{ github.workspace }}" \
+            --base-config "${{ github.workspace }}/.omnia-docs/templates/zensical.base.toml" \
+            --default-logo "${{ github.workspace }}/.omnia-docs/assets/images/logo.svg" \
+            --api-engine "${{ inputs.api_engine }}"
+          zensical build -f .zensical.build.toml --clean
+
+      - name: Set up PHP
+        if: inputs.api_engine == 'phpdoc'
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ inputs.php_version }}
+          extensions: dom, iconv, mbstring, xml, intl, fileinfo
+          coverage: none
+
+      - name: Generate PHPDoc API reference
+        if: inputs.api_engine == 'phpdoc'
+        working-directory: ${{ inputs.docs_dir }}
+        run: |
+          curl -sSL https://phpdoc.org/phpDocumentor.phar -o phpdoc.phar
+          php phpdoc.phar
+
+      - name: Set up Java
+        if: inputs.api_engine == 'dokka'
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: ${{ inputs.java_version }}
+
+      - name: Set up Gradle
+        if: inputs.api_engine == 'dokka'
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Generate Dokka API reference
+        if: inputs.api_engine == 'dokka'
+        run: ./gradlew ${{ inputs.dokka_task }}
+
+      - name: Upload GitHub Pages artifact
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: ${{ inputs.docs_dir }}/site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5
