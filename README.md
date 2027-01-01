@@ -15,7 +15,8 @@ All actions are versioned together under the same release tags (`@v1`):
 
 | Action | Documentation | Description |
 |:-------|:--------------|:------------|
-| `esn-cy/omnia-docs@v1` | [Root Action](#quick-start-github-action) | Builds the Zensical site from GitHub Wiki, merges PHPDoc/Dokka/Kover/PHPUnit artefacts, and optionally deploys to GitHub Pages. |
+| `esn-cy/omnia-docs@v1` | [Root Action](#quick-start-github-action) | Builds the Zensical site from GitHub Wiki, merges PHPDoc/Dokka/Kover/PHPUnit artefacts, and uploads the GitHub Pages artefact. |
+| `esn-cy/omnia-docs/deploy@v1` | [deploy/README.md](deploy/README.md) | Configures GitHub Pages and deploys the built `github-pages` artefact in a dedicated deploy job. |
 | `esn-cy/omnia-docs/detect-runner@v1` | [detect-runner/README.md](detect-runner/README.md) | Scans for SwiftPM or CocoaPods usage and outputs `macos-latest` or `ubuntu-latest` for Dokka/Kover jobs. |
 | `esn-cy/omnia-docs/phpdoc@v1` | [phpdoc/README.md](phpdoc/README.md) | Sets up PHP, runs phpDocumentor, and uploads the `phpdoc-api` artefact. |
 | `esn-cy/omnia-docs/phpunit@v1` | [phpunit/README.md](phpunit/README.md) | Sets up PHP with Xdebug/PCOV, installs Composer deps, runs PHPUnit HTML coverage, and uploads the `phpunit-coverage` artefact. |
@@ -38,8 +39,8 @@ All actions are versioned together under the same release tags (`@v1`):
   expansion for PHPDoc and Dokka v2, and easy merging of pre-built `Dokka` and `Kover` outputs.
 * **Organisation Documentation Hub**: Scans public organisation repositories with GitHub Pages enabled and a
   `docs/zensical.toml` file to generate a card directory landing page.
-* **Flexible Deployment**: Deploy directly to GitHub Pages (`deploy: true`) or consume the `site_dir` output in your
-  own deployment step.
+* **Flexible Deployment**: Deploy to GitHub Pages in a dedicated job with `esn-cy/omnia-docs/deploy@v1` (avoiding
+  race conditions) or set `upload_artifact: false` and consume the `site_dir` output in your own deployment step.
 
 ---
 
@@ -84,28 +85,32 @@ permissions:
 
 concurrency:
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
-  deploy:
+  build:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.docs.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
-      - id: docs
-        uses: esn-cy/omnia-docs@v1
-        with:
-          deploy: true
+      - uses: esn-cy/omnia-docs@v1
+
+  deploy:
+    needs: [build]
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: esn-cy/omnia-docs/deploy@v1
 ```
 
 #### Build-Only (Custom Deployment)
 
-Omit `deploy: true` (default is `false`) and use the `site_dir` output:
+Set `upload_artifact: false` and use the `site_dir` output:
 
 ```yaml
 jobs:
@@ -118,6 +123,8 @@ jobs:
 
       - id: docs
         uses: esn-cy/omnia-docs@v1
+        with:
+          upload_artifact: false
 
       - name: Inspect built site
         run: ls -la "${{ steps.docs.outputs.site_dir }}"
@@ -126,7 +133,8 @@ jobs:
 #### PHP + PHPDoc + PHPUnit Coverage
 
 Place a `phpdoc.dist.xml` in your `docs/` directory and run `esn-cy/omnia-docs/phpdoc@v1` and
-`esn-cy/omnia-docs/phpunit@v1` in parallel, then let `esn-cy/omnia-docs@v1` automatically merge both artefacts:
+`esn-cy/omnia-docs/phpunit@v1` in parallel, then let `esn-cy/omnia-docs@v1` automatically merge both artefacts before
+deploying with `esn-cy/omnia-docs/deploy@v1`:
 
 ```yaml
 jobs:
@@ -142,29 +150,35 @@ jobs:
       - uses: actions/checkout@v7
       - uses: esn-cy/omnia-docs/phpunit@v1
 
-  deploy:
+  build:
     needs: [build-phpdoc, build-coverage]
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.docs.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - id: docs
-        uses: esn-cy/omnia-docs@v1
+      - uses: esn-cy/omnia-docs@v1
         with:
           api_engine: phpdoc
           coverage_engine: phpunit
-          deploy: true
+
+  deploy:
+    needs: [build]
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: esn-cy/omnia-docs/deploy@v1
 ```
 
 #### Parallel Dokka + Kover + Deploy (Multi-Job with Auto Runner Detection)
 
 Use `esn-cy/omnia-docs/detect-runner@v1` to pick `macos-latest` only when SwiftPM or CocoaPods is detected (falling
-back to `ubuntu-latest` otherwise), run `esn-cy/omnia-docs/dokka@v1` and `esn-cy/omnia-docs/kover@v1` in parallel, and
-let `esn-cy/omnia-docs@v1` automatically download both artefacts and deploy on `ubuntu-latest`:
+back to `ubuntu-latest` otherwise), run `esn-cy/omnia-docs/dokka@v1` and `esn-cy/omnia-docs/kover@v1` in parallel,
+let `esn-cy/omnia-docs@v1` automatically download both artefacts on `ubuntu-latest`, and deploy with
+`esn-cy/omnia-docs/deploy@v1`:
 
 ```yaml
 name: Deploy Documentation
@@ -182,7 +196,7 @@ permissions:
 
 concurrency:
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   detect:
@@ -208,23 +222,28 @@ jobs:
       - uses: actions/checkout@v7
       - uses: esn-cy/omnia-docs/kover@v1
 
-  deploy:
+  build:
     needs: [build-dokka, build-kover]
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.docs.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
-      - id: docs
-        uses: esn-cy/omnia-docs@v1
+      - uses: esn-cy/omnia-docs@v1
         with:
           api_engine: dokka
           coverage_engine: kover
-          deploy: true
+
+  deploy:
+    needs: [build]
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: esn-cy/omnia-docs/deploy@v1
 ```
 
 *(If you generate Dokka or Kover in the same job instead of separate jobs, pass `api_dir` / `coverage_dir` directly.)*
@@ -247,12 +266,13 @@ permissions:
   pages: write
   id-token: write
 
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
 jobs:
-  deploy:
+  build:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.docs.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -262,40 +282,58 @@ jobs:
         with:
           domain: docs.example.org
 
-      - id: docs
-        uses: esn-cy/omnia-docs@v1
+      - uses: esn-cy/omnia-docs@v1
         with:
           clone_wiki: false
-          deploy: true
+
+  deploy:
+    needs: [build]
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: esn-cy/omnia-docs/deploy@v1
 ```
 
 ---
 
 ## Action Inputs
 
-| Input             | Default                                                                  | Description                                                                                      |
-|:------------------|:-------------------------------------------------------------------------|:-------------------------------------------------------------------------------------------------|
-| `docs_dir`        | `docs`                                                                   | Directory containing `zensical.toml`.                                                            |
-| `api_engine`      | `none`                                                                   | API reference engine: `none`, `phpdoc`, or `dokka`.                                              |
-| `coverage_engine` | `none`                                                                   | Test coverage engine: `none`, `kover`, or `phpunit`.                                             |
-| `api_dir`         | `""`                                                                     | Optional local path to pre-built API reference files to copy into `<docs_dir>/site/api`.         |
-| `api_artifact`    | `""`                                                                     | Artefact name to auto-download into `<docs_dir>/site/api` (defaults to `dokka-api` or `phpdoc-api`; set to `none` to skip). |
-| `coverage_dir`    | `""`                                                                     | Optional local path to pre-built coverage report files to copy into `<docs_dir>/site/coverage`.  |
-| `coverage_artifact` | `""`                                                                   | Artefact name to auto-download into `<docs_dir>/site/coverage` (defaults to `kover-coverage` or `phpunit-coverage`; set to `none` to skip). |
-| `python_version`  | `3.13`                                                                   | Python version for Zensical.                                                                     |
-| `default_logo`    | `""`                                                                     | Optional fallback SVG logo path if the repository has no `assets/images/logo.svg`.               |
-| `clone_wiki`      | `true`                                                                   | Whether to clone the caller repository's GitHub Wiki into `<docs_dir>/.wiki`.                    |
-| `token`           | `${{ github.token }}`                                                    | GitHub token used to clone the repository's GitHub Wiki.                                         |
-| `deploy`          | `false`                                                                  | Whether to upload the GitHub Pages artifact and deploy directly to GitHub Pages.                 |
+| Input               | Default                                                                  | Description                                                                                                                   |
+|:--------------------|:-------------------------------------------------------------------------|:------------------------------------------------------------------------------------------------------------------------------|
+| `docs_dir`          | `docs`                                                                   | Directory containing `zensical.toml`.                                                                                         |
+| `api_engine`        | `none`                                                                   | API reference engine: `none`, `phpdoc`, or `dokka`.                                                                           |
+| `coverage_engine`   | `none`                                                                   | Test coverage engine: `none`, `kover`, or `phpunit`.                                                                          |
+| `api_dir`           | `""`                                                                     | Optional local path to pre-built API reference files to copy into `<docs_dir>/site/api`.                                      |
+| `api_artifact`      | `""`                                                                     | Artefact name to auto-download into `<docs_dir>/site/api` (defaults to `dokka-api` or `phpdoc-api`; set to `none` to skip).   |
+| `coverage_dir`      | `""`                                                                     | Optional local path to pre-built coverage report files to copy into `<docs_dir>/site/coverage`.                               |
+| `coverage_artifact` | `""`                                                                     | Artefact name to auto-download into `<docs_dir>/site/coverage` (defaults to `kover-coverage` or `phpunit-coverage`; set to `none` to skip). |
+| `python_version`    | `3.13`                                                                   | Python version for Zensical.                                                                                                  |
+| `default_logo`      | `""`                                                                     | Optional fallback SVG logo path if the repository has no `assets/images/logo.svg`.                                            |
+| `clone_wiki`        | `true`                                                                   | Whether to clone the caller repository's GitHub Wiki into `<docs_dir>/.wiki`.                                                 |
+| `token`             | `${{ github.token }}`                                                    | GitHub token used to clone the repository's GitHub Wiki.                                                                      |
+| `upload_artifact`   | `true`                                                                   | Whether to upload `<docs_dir>/site` as a GitHub Pages artefact for `esn-cy/omnia-docs/deploy`.                                |
+| `artifact_name`     | `github-pages`                                                           | GitHub Pages artefact name to upload when `upload_artifact` or `deploy` is `true`.                                            |
+| `retention_days`    | `1`                                                                      | Artefact retention period in days when `upload_artifact` or `deploy` is `true`.                                               |
+| `deploy`            | `false`                                                                  | *(Deprecated)* Deploy inline to GitHub Pages. Prefer `esn-cy/omnia-docs/deploy@v1` in a separate job to avoid race conditions. |
 
 ## Action Outputs
 
-| Output     | Description                                                        |
-|:-----------|:-------------------------------------------------------------------|
-| `site_dir` | Path to the built static site directory (`<docs_dir>/site`).       |
-| `page_url` | Deployed GitHub Pages URL (populated when `deploy` is `true`).     |
+| Output          | Description                                                                                             |
+|:----------------|:--------------------------------------------------------------------------------------------------------|
+| `site_dir`      | Path to the built static site directory (`<docs_dir>/site`).                                            |
+| `artifact_name` | Name of the uploaded GitHub Pages artefact.                                                             |
+| `page_url`      | *(Deprecated)* Deployed GitHub Pages URL when `deploy` is `true` (use `esn-cy/omnia-docs/deploy@v1`).   |
 
 ## Sub-Actions
+
+### `deploy`
+
+Configures GitHub Pages and deploys the `github-pages` artefact uploaded by `esn-cy/omnia-docs@v1` in a dedicated job,
+avoiding artefact propagation and mid-flight cancellation race conditions. See [deploy/README.md](deploy/README.md) for
+inputs and outputs.
 
 ### `detect-runner`
 

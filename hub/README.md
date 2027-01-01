@@ -24,14 +24,11 @@ permissions:
 
 concurrency:
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
-  deploy:
+  build:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.docs.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -41,11 +38,19 @@ jobs:
         with:
           domain: docs.example.org
 
-      - id: docs
-        uses: esn-cy/omnia-docs@v1
+      - uses: esn-cy/omnia-docs@v1
         with:
           clone_wiki: false
-          deploy: true
+
+  deploy:
+    needs: [build]
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: esn-cy/omnia-docs/deploy@v1
 ```
 
 ## Inputs

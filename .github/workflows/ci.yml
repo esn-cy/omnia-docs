@@ -30,6 +30,7 @@ jobs:
           import pathlib, yaml
           action_files = [
               pathlib.Path('action.yml'),
+              pathlib.Path('deploy/action.yml'),
               pathlib.Path('detect-runner/action.yml'),
               pathlib.Path('dokka/action.yml'),
               pathlib.Path('hub/action.yml'),
@@ -74,7 +75,7 @@ jobs:
         with:
           docs_dir: /tmp/omnia-docs-smoke/docs
           clone_wiki: "false"
-          deploy: "false"
+          upload_artifact: "false"
 
       - name: Verify built site output
         run: |

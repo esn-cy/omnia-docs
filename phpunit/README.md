@@ -20,22 +20,27 @@ jobs:
       - uses: actions/checkout@v7
       - uses: esn-cy/omnia-docs/phpunit@v1
 
-  deploy:
+  build:
     needs: [build-phpdoc, build-coverage]
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.docs.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - id: docs
-        uses: esn-cy/omnia-docs@v1
+      - uses: esn-cy/omnia-docs@v1
         with:
           api_engine: phpdoc
           coverage_engine: phpunit
-          deploy: true
+
+  deploy:
+    needs: [build]
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: esn-cy/omnia-docs/deploy@v1
 ```
 
 ## Inputs

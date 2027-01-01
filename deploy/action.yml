@@ -1,0 +1,43 @@
+name: "Omnia Docs - Deploy Pages"
+author: "ESN Cyprus"
+description: "Configure GitHub Pages and deploy the built Omnia Docs site artefact."
+
+inputs:
+  artifact_name:
+    description: "Name of the GitHub Pages artefact to deploy"
+    required: false
+    default: "github-pages"
+  configure_pages:
+    description: "Whether to run actions/configure-pages before deploying"
+    required: false
+    default: "true"
+  timeout:
+    description: "Time in milliseconds after which to cancel the deployment"
+    required: false
+    default: "600000"
+  token:
+    description: "GitHub token used to configure and deploy GitHub Pages"
+    required: false
+    default: ${{ github.token }}
+
+outputs:
+  page_url:
+    description: "Deployed GitHub Pages URL"
+    value: ${{ steps.deployment.outputs.page_url }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Configure GitHub Pages
+      if: inputs.configure_pages == 'true'
+      uses: actions/configure-pages@v6
+      with:
+        token: ${{ inputs.token }}
+
+    - name: Deploy to GitHub Pages
+      id: deployment
+      uses: actions/deploy-pages@v5
+      with:
+        artifact_name: ${{ inputs.artifact_name }}
+        timeout: ${{ inputs.timeout }}
+        token: ${{ inputs.token }}

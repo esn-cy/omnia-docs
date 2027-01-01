@@ -1,6 +1,6 @@
 name: "Omnia Documentation"
 author: "ESN Cyprus"
-description: "Build and deploy Zensical docs from GitHub Wikis with optional PHPDoc, Dokka, Kover, and PHPUnit coverage integration."
+description: "Build Zensical docs from GitHub Wikis with optional PHPDoc, Dokka, Kover, and PHPUnit coverage integration."
 
 branding:
   icon: "book-open"
@@ -51,8 +51,20 @@ inputs:
     description: "GitHub token used to clone the repository's GitHub Wiki"
     required: false
     default: ${{ github.token }}
+  upload_artifact:
+    description: "Whether to upload the built site as a GitHub Pages artefact for esn-cy/omnia-docs/deploy"
+    required: false
+    default: "true"
+  artifact_name:
+    description: "GitHub Pages artefact name to upload when upload_artifact or deploy is true"
+    required: false
+    default: "github-pages"
+  retention_days:
+    description: "Artefact retention period in days when upload_artifact or deploy is true"
+    required: false
+    default: "1"
   deploy:
-    description: "Whether to upload the GitHub Pages artifact and deploy directly to GitHub Pages"
+    description: "Deprecated: use esn-cy/omnia-docs/deploy in a separate job instead. Whether to configure and deploy to GitHub Pages inline"
     required: false
     default: "false"
 
@@ -60,13 +72,22 @@ outputs:
   site_dir:
     description: "Path to the built static site directory (<docs_dir>/site)"
     value: ${{ steps.set-outputs.outputs.site_dir }}
+  artifact_name:
+    description: "Name of the uploaded GitHub Pages artefact"
+    value: ${{ inputs.artifact_name }}
   page_url:
-    description: "Deployed GitHub Pages URL (populated when deploy is true)"
+    description: "Deprecated: deployed GitHub Pages URL (populated when deploy is true; use esn-cy/omnia-docs/deploy instead)"
     value: ${{ steps.deployment.outputs.page_url }}
 
 runs:
   using: "composite"
   steps:
+    - name: Deprecation warning for inline deploy
+      if: inputs.deploy == 'true'
+      shell: bash
+      run: |
+        echo "::warning::Inline deployment via 'deploy: true' is deprecated and can hit GitHub Pages artifact race conditions. Move deployment to a separate job using esn-cy/omnia-docs/deploy@v1."
+
     - name: Configure GitHub Pages
       if: inputs.deploy == 'true'
       uses: actions/configure-pages@v6
@@ -155,12 +176,16 @@ runs:
         echo "site_dir=${DOCS_DIR}/site" >> "$GITHUB_OUTPUT"
 
     - name: Upload GitHub Pages artifact
-      if: inputs.deploy == 'true'
+      if: inputs.upload_artifact == 'true' || inputs.deploy == 'true'
       uses: actions/upload-pages-artifact@v5
       with:
+        name: ${{ inputs.artifact_name }}
         path: ${{ inputs.docs_dir }}/site
+        retention-days: ${{ inputs.retention_days }}
 
     - name: Deploy to GitHub Pages
       id: deployment
       if: inputs.deploy == 'true'
       uses: actions/deploy-pages@v5
+      with:
+        artifact_name: ${{ inputs.artifact_name }}
